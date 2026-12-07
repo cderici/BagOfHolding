@@ -99,6 +99,37 @@ func (s *Store) createItem(ctx context.Context, f items.Fields, by int64, at tim
 	return it, err
 }
 
+// ImportItems stores the items of an import file, in order, in one
+// transaction, without authors. It first locks the items table against
+// every other write, so the check that there are no items stays true
+// until the transaction ends.
+func (s *Store) ImportItems(ctx context.Context, vs []items.Valid, at time.Time) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		// SHARE ROW EXCLUSIVE conflicts with the lock that every INSERT,
+		// UPDATE and DELETE takes, and with itself; reads go on.
+		if _, err := tx.Exec(ctx, `LOCK TABLE items IN SHARE ROW EXCLUSIVE MODE`); err != nil {
+			return err
+		}
+		var found bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM live_items)`).Scan(&found); err != nil {
+			return err
+		}
+		if found {
+			return items.ErrNotEmpty
+		}
+		b := &pgx.Batch{}
+		for _, v := range vs {
+			f := v.Fields()
+			b.Queue(`INSERT INTO items
+				(number, contents, category, location, owners, tags, search_text,
+				 version, created_at, created_by, updated_at, updated_by)
+				VALUES ($1, $2, NULLIF($3, ''), NULLIF($4, ''), $5, $6, $7, 1, $8, NULL, $8, NULL)`,
+				f.Number, f.Contents, f.Category, f.Location, f.Owners, f.Tags, searchText(f), at)
+		}
+		return tx.SendBatch(ctx, b).Close()
+	})
+}
+
 // UpdateItem replaces the fields of the item that has the given version.
 func (s *Store) UpdateItem(ctx context.Context, id int64, version int, v items.Valid, by int64, at time.Time) (items.Item, error) {
 	f := v.Fields()

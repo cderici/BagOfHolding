@@ -32,6 +32,11 @@ func clearCookie(w http.ResponseWriter, name string) {
 	http.SetCookie(w, c)
 }
 
+// EnrollLink returns the page address that registers a passkey with the
+// enrollment token. The token is in the fragment, so browsers never send
+// it to a server or in a Referer.
+func EnrollLink(origin, token string) string { return origin + "/enroll#t=" + token }
+
 // authError answers an error of the sign-in service.
 func (s *srv) authError(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
@@ -162,10 +167,8 @@ func (s *srv) createEnrollment(w http.ResponseWriter, r *http.Request) {
 		s.authError(w, r, err)
 		return
 	}
-	// The token is in the fragment, so browsers never send it to a server
-	// or in a Referer.
 	writeJSON(w, http.StatusCreated, map[string]string{
-		"link":       s.Origin + "/enroll#t=" + token,
+		"link":       EnrollLink(s.Origin, token),
 		"expires_at": expires.UTC().Format(time.RFC3339),
 	})
 }

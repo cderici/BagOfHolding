@@ -168,6 +168,8 @@ func TestSeveralErrorsAreAllReported(t *testing.T) {
 	}
 }
 
+const unreadable = `DEPOT_DATABASE_URL_FILE: the URL can't be read; write special characters with percent-encoding, such as %40 for "@"`
+
 func TestReadDatabaseURL(t *testing.T) {
 	dir := t.TempDir()
 	write := func(name, content string) string {
@@ -180,6 +182,10 @@ func TestReadDatabaseURL(t *testing.T) {
 	ok := []struct{ content, want string }{
 		{"postgres://depot:s3cret@db.example.org/depot?sslmode=verify-full\n", "postgres://depot:s3cret@db.example.org/depot?sslmode=verify-full"},
 		{"  postgresql://localhost/depot  ", "postgresql://localhost/depot"},
+		{"postgres://depot:p%40ss%2Fw%23rd%3F@db.example.org/depot", "postgres://depot:p%40ss%2Fw%23rd%3F@db.example.org/depot"},
+		{"postgres://depot:pw@h1,h2:5433/depot", "postgres://depot:pw@h1,h2:5433/depot"},
+		{"postgres://depot:pw@[::1]:5432/depot", "postgres://depot:pw@[::1]:5432/depot"},
+		{"postgres://depot@db.example.org/depot?password=x%40y", "postgres://depot@db.example.org/depot?password=x%40y"},
 	}
 	for i, c := range ok {
 		got, err := ReadDatabaseURL(write("ok"+string(rune('0'+i)), c.content))
@@ -192,13 +198,26 @@ func TestReadDatabaseURL(t *testing.T) {
 		{"mysql://user:s3cret@host/db", "DEPOT_DATABASE_URL_FILE: the URL must start with postgres:// or postgresql://"},
 		{"postgres://a\nb", "DEPOT_DATABASE_URL_FILE: the file must hold one line"},
 		{strings.Repeat("x", 70000), "DEPOT_DATABASE_URL_FILE: the file is larger than 65536 bytes"},
+		// pgx splits the first URL at its first "@" and would name
+		// "tpw@db.example.org" as the host in a connection error; in the
+		// next two it would name "tpw" as the host and a database
+		// "s3cret@db.example.org/depot".
+		{"postgres://depot:s3cr@tpw@db.example.org/depot", unreadable},
+		{"postgres://db.example.org:1?user=depot&password=s3cr@tpw", unreadable},
+		{"postgres://depot:2024/s3cret@db.example.org/depot", unreadable},
+		{"postgres://depot@db.example.org/depot?password=s3cr@tpw", unreadable},
+		{"postgres://depot:s3cr/tpw@db.example.org/depot", unreadable},
+		{"postgres://depot:s3cr#tpw@db.example.org/depot", unreadable},
+		{"postgres://depot:s3cr?tpw@db.example.org/depot", unreadable},
+		{"postgres://depot:s3cr]tpw@db.example.org/depot", unreadable},
+		{"postgres://depot:s3cr%zztpw@db.example.org/depot", unreadable},
 	}
 	for i, c := range bad {
 		_, err := ReadDatabaseURL(write("bad"+string(rune('0'+i)), c.content))
 		if err == nil || err.Error() != c.want {
 			t.Errorf("content %.20q: error %v, want %q", c.content, err, c.want)
 		}
-		if err != nil && strings.Contains(err.Error(), "s3cret") {
+		if err != nil && (strings.Contains(err.Error(), "s3cr") || strings.Contains(err.Error(), "tpw")) {
 			t.Errorf("error reveals the password: %v", err)
 		}
 	}

@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"net/url"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -182,5 +183,29 @@ func TestAuthMigrationGivesUsersHandles(t *testing.T) {
 	_, err = s.Pool().Exec(ctx, `INSERT INTO users (name, name_key, created_at) VALUES ('Cem', 'cem', now())`)
 	if err == nil || !strings.Contains(err.Error(), "webauthn_handle") {
 		t.Fatalf("a user without a handle: %v", err)
+	}
+}
+
+// TestOpenHidesTheURL checks that a URL pgx refuses gives an error that
+// quotes no part of it: an unencoded "&" splits a password in the query
+// into a password and a parameter, which pgx's message would name. A
+// missing file that the URL names is shown with its path.
+func TestOpenHidesTheURL(t *testing.T) {
+	for _, url := range []string{
+		"postgres://depot@127.0.0.1:1/depot?password=s3cr&tpw",
+		"postgres://depot:s3cretpw@127.0.0.1:99999/depot",
+		"postgres://depot:s3cretpw@127.0.0.1:1/depot?sslmode=bogus",
+	} {
+		_, err := store.Open(ctx, url)
+		if err == nil || err.Error() != "database URL: pgx refuses it; its message isn't shown because it can quote the password" {
+			t.Errorf("Open(%q): %v", url, err)
+		}
+	}
+	missing := filepath.Join(t.TempDir(), "missing-ca.pem")
+	for _, setting := range []string{"sslrootcert=" + missing, "sslcert=" + missing + "&sslkey=" + missing} {
+		_, err := store.Open(ctx, "postgres://depot:s3cretpw@127.0.0.1:1/depot?sslmode=verify-full&"+setting)
+		if err == nil || err.Error() != "database URL: open "+missing+": no such file or directory" {
+			t.Errorf("%s: %v", setting, err)
+		}
 	}
 }

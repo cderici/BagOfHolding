@@ -72,6 +72,9 @@ type Values struct {
 
 var ErrNotFound = errors.New("not found")
 
+// ErrNotEmpty reports an import into a database that has items.
+var ErrNotEmpty = errors.New("the database already has items")
+
 // ConflictError reports a change that named an older version of an item.
 type ConflictError struct {
 	Current Item
@@ -92,8 +95,8 @@ func (e *NumberTakenError) Error() string {
 }
 
 // Store keeps items. It sees only items that are not deleted. Its
-// methods report ErrNotFound, *ConflictError and *NumberTakenError; any
-// other error is a failure of the store.
+// methods report ErrNotFound, *ConflictError, *NumberTakenError and
+// ErrNotEmpty; any other error is a failure of the store.
 type Store interface {
 	// CreateItem stores a new item.
 	CreateItem(ctx context.Context, f Valid, by int64, at time.Time) (Item, error)
@@ -123,6 +126,10 @@ type Store interface {
 	DeletePhoto(ctx context.Context, photoID int64, by int64, at time.Time) (int, error)
 	// PhotoJPEG returns the JPEG of a photo, or of its thumbnail.
 	PhotoJPEG(ctx context.Context, photoID int64, thumb bool) ([]byte, error)
+	// ImportItems stores new items without authors, in order, in one
+	// transaction. It returns ErrNotEmpty, and stores nothing, when there
+	// are items already.
+	ImportItems(ctx context.Context, vs []Valid, at time.Time) error
 }
 
 const (

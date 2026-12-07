@@ -129,8 +129,25 @@ func ReadDatabaseURL(path string) (string, error) {
 		return fail(errors.New("the file must hold one line"))
 	case !strings.HasPrefix(s, "postgres://") && !strings.HasPrefix(s, "postgresql://"):
 		return fail(errors.New("the URL must start with postgres:// or postgresql://"))
+	case !unambiguous(s):
+		return fail(errors.New(`the URL can't be read; write special characters with percent-encoding, such as %40 for "@"`))
 	}
 	return s, nil
+}
+
+// unambiguous reports whether net/url parses s and s has at most one
+// "@", which ends the user name and password, before any "/", "?" or
+// "#". pgx looks for the "@" up to the first "/" and net/url takes the
+// last "@" before the path, so with another "@" they read different
+// hosts, and pgx would name a part of the password as the host or the
+// database in a connection error.
+func unambiguous(s string) bool {
+	if _, err := url.Parse(s); err != nil {
+		return false
+	}
+	_, rest, _ := strings.Cut(s, "://")
+	at := strings.IndexByte(rest, '@')
+	return at < 0 || (strings.Count(rest, "@") == 1 && !strings.ContainsAny(rest[:at], "/?#"))
 }
 
 func parseTitle(s string) (string, error) {

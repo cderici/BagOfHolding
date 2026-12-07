@@ -364,18 +364,18 @@ func lockRow(t *testing.T, e *env, change string, id int64) (commit func()) {
 	}
 }
 
-// waitForLockWait waits, at most 10 seconds, until a statement of the
-// test database waits for a row lock.
-func waitForLockWait(t *testing.T, e *env) {
+// waitForLockWait waits, at most 10 seconds, until at least n statements
+// of the test database wait for a lock.
+func waitForLockWait(t *testing.T, e *env, n int) {
 	t.Helper()
 	for range 1000 {
 		if count(t, e, `SELECT count(*) FROM pg_stat_activity
-			WHERE datname = current_database() AND wait_event_type = 'Lock'`) > 0 {
+			WHERE datname = current_database() AND wait_event_type = 'Lock'`) >= n {
 			return
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	t.Fatal("no statement waits for a lock after 10 seconds")
+	t.Fatalf("fewer than %d statements wait for a lock after 10 seconds", n)
 }
 
 // TestDeleteLosesToUpdate starts a delete while an update of the same
@@ -388,7 +388,7 @@ func TestDeleteLosesToUpdate(t *testing.T) {
 		WHERE id = $1 AND version = 1`, it.ID)
 	done := make(chan error, 1)
 	go func() { done <- e.st.DeleteItem(ctx, it.ID, 1, e.bora, t0) }()
-	waitForLockWait(t, e)
+	waitForLockWait(t, e, 1)
 	commit()
 	err := <-done
 	var conflict *items.ConflictError
@@ -410,7 +410,7 @@ func TestUpdateLosesToDelete(t *testing.T) {
 		_, err := e.st.UpdateItem(ctx, it.ID, 1, v, e.ada, t0)
 		done <- err
 	}()
-	waitForLockWait(t, e)
+	waitForLockWait(t, e, 1)
 	commit()
 	if err := <-done; !errors.Is(err, items.ErrNotFound) {
 		t.Fatalf("losing update got %v", err)

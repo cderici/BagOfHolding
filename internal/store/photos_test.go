@@ -197,7 +197,7 @@ func TestAddPhotoLosesToDelete(t *testing.T) {
 		_, _, err := e.svc.AddPhoto(ctx, e.ada, it.ID, photo("1"))
 		done <- err
 	}()
-	waitForLockWait(t, e)
+	waitForLockWait(t, e, 1)
 	commit()
 	if err := <-done; !errors.Is(err, items.ErrNotFound) {
 		t.Fatalf("AddPhoto = %v", err)
@@ -220,7 +220,7 @@ func TestDeletePhotoLosesToItemDelete(t *testing.T) {
 		_, err := e.svc.DeletePhoto(ctx, e.ada, p.ID)
 		done <- err
 	}()
-	waitForLockWait(t, e)
+	waitForLockWait(t, e, 1)
 	commit()
 	if err := <-done; !errors.Is(err, items.ErrNotFound) {
 		t.Fatalf("DeletePhoto = %v", err)

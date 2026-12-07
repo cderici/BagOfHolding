@@ -42,7 +42,14 @@ func Open(ctx context.Context, url string) (*Store, error) {
 func open(ctx context.Context, url string, ms []migration) (*Store, error) {
 	cfg, err := pgxpool.ParseConfig(url)
 	if err != nil {
-		return nil, fmt.Errorf("database URL: %w", err)
+		// A file the URL names, such as sslrootcert, is shown with its
+		// path. pgx's other messages can quote parts of the URL, such as
+		// query values that hold a password, so they aren't shown.
+		var pe *fs.PathError
+		if errors.As(err, &pe) {
+			return nil, fmt.Errorf("database URL: %w", pe)
+		}
+		return nil, errors.New("database URL: pgx refuses it; its message isn't shown because it can quote the password")
 	}
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
