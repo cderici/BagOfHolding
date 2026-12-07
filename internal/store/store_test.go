@@ -792,7 +792,7 @@ func TestSearchTextProperty(t *testing.T) {
 		return f
 	})
 	rapid.Check(t, func(rt *rapid.T) {
-		if _, err := e.st.Pool().Exec(ctx, `TRUNCATE items`); err != nil {
+		if _, err := e.st.Pool().Exec(ctx, `TRUNCATE items CASCADE`); err != nil {
 			rt.Fatal(err)
 		}
 		var ids []int64

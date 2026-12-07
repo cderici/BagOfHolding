@@ -17,28 +17,33 @@ type Item struct {
 	CreatedAt time.Time
 	CreatedBy string // the user's name; "" for an imported item
 	UpdatedAt time.Time
-	UpdatedBy string // the user's name; "" for an imported item
+	UpdatedBy string  // the user's name; "" for an imported item
+	Photos    []Photo // oldest first; nil when there are none
 }
 
 // Summary is what a list of items needs from the store.
 type Summary struct {
 	ID int64
 	Fields
-	UpdatedAt time.Time
-	UpdatedBy string
+	UpdatedAt  time.Time
+	UpdatedBy  string
+	CoverPhoto *int64 // the oldest photo; nil when there are none
+	PhotoCount int
 }
 
 // Entry is one item in a list, with an excerpt instead of the contents.
 type Entry struct {
-	ID        int64
-	Number    *int
-	Excerpt   string
-	Category  string
-	Location  string
-	Owners    []string
-	Tags      []string
-	UpdatedAt time.Time
-	UpdatedBy string
+	ID         int64
+	Number     *int
+	Excerpt    string
+	Category   string
+	Location   string
+	Owners     []string
+	Tags       []string
+	UpdatedAt  time.Time
+	UpdatedBy  string
+	CoverPhoto *int64 // the oldest photo; nil when there are none
+	PhotoCount int
 }
 
 // Filter narrows a list to items with exact stored values. An empty
@@ -109,6 +114,14 @@ type Store interface {
 	// MaxNumber returns the largest number of an item, or nil when no
 	// item has a number.
 	MaxNumber(ctx context.Context) (*int, error)
+	// AddPhoto stores a photo of the item and raises the item's version;
+	// it returns the photo and the new version.
+	AddPhoto(ctx context.Context, itemID int64, p NewPhoto, by int64, at time.Time) (Photo, int, error)
+	// DeletePhoto marks a photo as deleted and raises its item's version,
+	// which it returns.
+	DeletePhoto(ctx context.Context, photoID int64, by int64, at time.Time) (int, error)
+	// PhotoJPEG returns the JPEG of a photo, or of its thumbnail.
+	PhotoJPEG(ctx context.Context, photoID int64, thumb bool) ([]byte, error)
 }
 
 const (
@@ -229,15 +242,17 @@ func entries(rows []Summary, words []string) []Entry {
 	out := make([]Entry, len(rows))
 	for i, r := range rows {
 		out[i] = Entry{
-			ID:        r.ID,
-			Number:    r.Number,
-			Excerpt:   Excerpt(r.Contents, words),
-			Category:  r.Category,
-			Location:  r.Location,
-			Owners:    r.Owners,
-			Tags:      r.Tags,
-			UpdatedAt: r.UpdatedAt,
-			UpdatedBy: r.UpdatedBy,
+			ID:         r.ID,
+			Number:     r.Number,
+			Excerpt:    Excerpt(r.Contents, words),
+			Category:   r.Category,
+			Location:   r.Location,
+			Owners:     r.Owners,
+			Tags:       r.Tags,
+			UpdatedAt:  r.UpdatedAt,
+			UpdatedBy:  r.UpdatedBy,
+			CoverPhoto: r.CoverPhoto,
+			PhotoCount: r.PhotoCount,
 		}
 	}
 	return out

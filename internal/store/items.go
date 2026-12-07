@@ -41,19 +41,30 @@ type querier interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
+// itemSelect reads an item with its photos in one statement, so the
+// photos belong to the version it reads.
 const itemSelect = `SELECT i.id, i.number, i.contents, coalesce(i.category, ''), coalesce(i.location, ''),
-	i.owners, i.tags, i.version, i.created_at, coalesce(c.name, ''), i.updated_at, coalesce(u.name, '')
+	i.owners, i.tags, i.version, i.created_at, coalesce(c.name, ''), i.updated_at, coalesce(u.name, ''),
+	ph.ids, ph.widths, ph.heights
 	FROM live_items i
 	LEFT JOIN users c ON c.id = i.created_by
-	LEFT JOIN users u ON u.id = i.updated_by`
+	LEFT JOIN users u ON u.id = i.updated_by
+	LEFT JOIN LATERAL (SELECT array_agg(p.id ORDER BY p.id) AS ids, array_agg(p.width ORDER BY p.id) AS widths,
+		array_agg(p.height ORDER BY p.id) AS heights FROM live_photos p WHERE p.item_id = i.id) ph ON true`
 
 func getItem(ctx context.Context, q querier, id int64) (items.Item, error) {
 	var it items.Item
+	var ids []int64
+	var widths, heights []int
 	err := q.QueryRow(ctx, itemSelect+` WHERE i.id = $1`, id).Scan(
 		&it.ID, &it.Number, &it.Contents, &it.Category, &it.Location,
-		&it.Owners, &it.Tags, &it.Version, &it.CreatedAt, &it.CreatedBy, &it.UpdatedAt, &it.UpdatedBy)
+		&it.Owners, &it.Tags, &it.Version, &it.CreatedAt, &it.CreatedBy, &it.UpdatedAt, &it.UpdatedBy,
+		&ids, &widths, &heights)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return items.Item{}, items.ErrNotFound
+	}
+	for k, id := range ids {
+		it.Photos = append(it.Photos, items.Photo{ID: id, Width: widths[k], Height: heights[k]})
 	}
 	return it, err
 }
@@ -175,8 +186,13 @@ func (s *Store) liveHolder(ctx context.Context, number int) (id int64, found boo
 	return id, err == nil, err
 }
 
+// summarySelect reads the cover photo and the photo count with subqueries
+// in the select list. They are not sort keys, so Postgres runs them only
+// for the rows that remain after ORDER BY and LIMIT.
 const summarySelect = `SELECT i.id, i.number, i.contents, coalesce(i.category, ''), coalesce(i.location, ''),
-	i.owners, i.tags, i.updated_at, coalesce(u.name, '')
+	i.owners, i.tags, i.updated_at, coalesce(u.name, ''),
+	(SELECT min(p.id) FROM live_photos p WHERE p.item_id = i.id),
+	(SELECT count(*) FROM live_photos p WHERE p.item_id = i.id)
 	FROM live_items i
 	LEFT JOIN users u ON u.id = i.updated_by`
 
@@ -184,7 +200,7 @@ func scanSummaries(rows pgx.Rows) ([]items.Summary, error) {
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (items.Summary, error) {
 		var s items.Summary
 		err := r.Scan(&s.ID, &s.Number, &s.Contents, &s.Category, &s.Location,
-			&s.Owners, &s.Tags, &s.UpdatedAt, &s.UpdatedBy)
+			&s.Owners, &s.Tags, &s.UpdatedAt, &s.UpdatedBy, &s.CoverPhoto, &s.PhotoCount)
 		return s, err
 	})
 }

@@ -15,7 +15,7 @@ import (
 )
 
 func TestMigrationFiles(t *testing.T) {
-	if got := store.MigrationVersions(); !reflect.DeepEqual(got, []int{1, 2}) {
+	if got := store.MigrationVersions(); !reflect.DeepEqual(got, []int{1, 2, 3}) {
 		t.Fatalf("versions %v", got)
 	}
 	file := func(s string) *fstest.MapFile { return &fstest.MapFile{Data: []byte(s)} }
@@ -50,7 +50,7 @@ func TestOpenTwiceAndNewerSchema(t *testing.T) {
 	}
 	s.Close()
 	_, err = store.Open(ctx, url)
-	want := "the database schema has version 99, newer than this program's 2; run a newer Depot"
+	want := "the database schema has version 99, newer than this program's 3; run a newer Depot"
 	if err == nil || err.Error() != want {
 		t.Fatalf("Open = %v, want %q", err, want)
 	}
@@ -149,7 +149,7 @@ func TestConcurrentOpen(t *testing.T) {
 	if err := stores[0].Pool().QueryRow(ctx, `SELECT count(*), max(version) FROM schema_migrations`).Scan(&n, &max); err != nil {
 		t.Fatal(err)
 	}
-	if n != 2 || max != 2 {
+	if n != 3 || max != 3 {
 		t.Fatalf("schema_migrations has %d rows, max version %d", n, max)
 	}
 }
