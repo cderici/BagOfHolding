@@ -1,17 +1,18 @@
-# Local environment and secrets
+# Secrets and local settings
 .env
 .env.*
-!.env.example
-
-# TLS keys and certs
 *.key
 *.pem
 *.p12
 *.pfx
-tls/
-certs/
 secrets/
 
-# Build output
-build/
+# Inventory data stays out of the repository; tests use made-up files
+*.xlsx
+*.csv
+!**/testdata/*.csv
 
+# Build output
+/depot
+/web/dist/
+node_modules/
