@@ -1,0 +1,25 @@
+number,owners,category,tags,location,contents
+1,Ada,Kitchen,fragile,Attic,"Çay bardakları, 12 tane
+Tabaklar ve fincanlar"
+2,Ada;Bora,Winter,,Attic,"Kış botları
+Atkılar, bereler, eldivenler"
+3,Bora,Tools,,Garage,"Matkap, uçlar, su terazisi"
+4,,Decor,fragile;seasonal,Attic,Yılbaşı süsleri ve ışıklar
+5,Irmak,Books,,Basement,"Çocuk kitapları
+Masallar"
+7,Irmak,Toys,,Basement,Lego and puzzles
+8,Ada,Documents,important,Office,"Garanti belgeleri
+Faturalar 2024"
+10,Bora,Electronics,cables,Office,"Eski telefonlar, şarj aletleri, HDMI kabloları"
+11,,Camping,,Garage,"Uyku tulumları, çadır kazıkları"
+12,Ada;Irmak,Clothes,seasonal,Attic,Yazlık giysiler
+15,Bora,Tools,,Garage,Boya fırçaları ve rulolar
+20,,Kitchen,,Basement,"Reçel kavanozları, boş"
+21,Irmak,Sports,,Garage,"Kaykay, dizlik, kask"
+33,Ada,Crafts,,Office,"İplik, şişler, düğmeler"
+42,,Electronics,cables;important,Office,Router and modem boxes
+,Bora,Furniture,,Garage,Katlanır masa
+,,Sports,,Garage,Bisiklet pompası
+,Ada,Decor,fragile,Living room,Büyük ayna
+,,Camping,,Basement,"Şişme bot, kürekler"
+,Irmak,Toys,seasonal,Attic,Kızak

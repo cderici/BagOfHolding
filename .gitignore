@@ -14,5 +14,7 @@ secrets/
 
 # Build output
 /depot
-/web/dist/
+web/dist/*
+!web/dist/.gitkeep
 node_modules/
+/.webtest/

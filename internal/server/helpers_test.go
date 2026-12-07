@@ -35,7 +35,23 @@ var testRP = virtualwebauthn.RelyingParty{ID: "depot.example.com", Name: "Depot"
 // testProxy is the trusted proxy every test request passes through.
 const testProxy = "10.0.0.1"
 
-const testIndex = "<!doctype html><title>Depot</title>"
+// testAssets are the page's files for the tests; index.html is a
+// template, and testIndex is what it gives for the title "Test Depot".
+func testAssets() fstest.MapFS {
+	return fstest.MapFS{
+		"index.html":                          {Data: []byte("<!doctype html><title>{{.Title}}</title>")},
+		"dist/app.js":                         {Data: []byte("console.log(1)")},
+		"style.css":                           {Data: []byte("body{}")},
+		"favicon.svg":                         {Data: []byte("<svg></svg>")},
+		"icons/icon-192.png":                  {Data: []byte("png192")},
+		"icons/icon-512.png":                  {Data: []byte("png512")},
+		"icons/icon-maskable-512.png":         {Data: []byte("pngmask")},
+		"fonts/inter-latin-wght-normal.woff2": {Data: []byte("woff2")},
+		"fonts/OFL-Inter.txt":                 {Data: []byte("license")},
+	}
+}
+
+const testIndex = "<!doctype html><title>Test Depot</title>"
 
 var ctx = context.Background()
 
@@ -100,7 +116,7 @@ func newAppWith(t *testing.T, authMod func(*auth.Config), mod ...func(*Deps)) *a
 		Title:          "Test Depot",
 		TrustedProxies: []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")},
 		MaxPhotoBytes:  1 << 20,
-		Assets:         fstest.MapFS{"index.html": {Data: []byte(testIndex)}},
+		Assets:         testAssets(),
 		Ready:          st.Ping,
 		Auth:           a,
 		Items:          it,

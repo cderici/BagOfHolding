@@ -244,8 +244,10 @@ POST   /auth/webauthn/{register,login}/{begin,finish}
 POST   /auth/logout
 GET    /healthz   /readyz
 GET    /manifest.webmanifest               built from DEPOT_TITLE
+GET    /app.js  /style.css  /favicon.svg  /fonts/{name}  /icons/{name}   the page's files
 ```
 
+- **The page's files** and the manifest are public, so the sign-in page can load. The server reads them once at startup and sends each with an ETag; all but the fonts are `no-cache`, so a browser revalidates them and gets 304 when nothing changed. Fonts are cached for a year (`immutable`); a changed font gets a new file name. The server fills the title into `index.html` (`<title>` and `<meta name="application-name">`), so the tab, the installed app and the sign-in page show it before the script runs.
 - A list entry carries id, number, excerpt, category, owners, tags, location, cover photo id, photo count, updated_at and updated_by.
 - **PATCH fields:** a field missing from the body stays unchanged. `null` clears `number`, `category` or `location`. `owners` and `tags` take the full new list. Tests cover missing, `null` and a value for each field.
 - **Errors** are JSON with a `code`: `version_conflict` (409, with the current item), `number_taken` (409, with the id of the item that has the number), `invalid` (400, with the field and the reason), `not_found` (404). The other failures have codes too: `unauthorized` (401), `forbidden` (403, a missing or wrong `Origin`), `too_large` (413, a request body over its limit; on the photo upload route a photo over its limit is `invalid` on `photo`), `misdirected` (421), `rate_limited` (429, with `Retry-After`), `passkey_exists` (409), `busy` (503: too many sign-ins in progress, or too many photo uploads at once) and `internal` (500). JSON answers carry `Cache-Control: no-store`.
@@ -262,9 +264,9 @@ Copied from the sibling app and extended to several users:
 
 ## Frontend
 
-- **Home:** the title, a search box, and filter chips for owner, category, location and tag (a tap shows the values with counts). Results are cards: cover thumbnail, box number (or "no number"), category, location, owners, and the excerpt. On phones, a round "+" button adds an item.
+- **Home:** the title, a search box, and filter chips for owner, category, location and tag (a tap shows the values with counts). Results are cards: cover thumbnail, box number (or "no number"), category, location, owners, and the excerpt. On phones, a round "+" button adds an item. The page keeps the search text and the filters in its own address (`/?q=lamp&owner=Ada`), so Back from an item shows the same list.
 - **Item page** (`/items/{id}`): the number, the photos (a tap opens a full-screen viewer with swipe), the contents, chips for owners, tags, category and location, "Changed by NAME, 3 days ago", and an Edit button.
-- **Add and edit form:** number (with the next free number suggested, and a switch for "no number: a free-standing thing"), contents (a text area that grows), category and location (text with suggestions from existing values), owners and tags (chip inputs with suggestions), photos (add, delete). Save and Cancel. Edit also offers Delete, which asks "Delete box 42 and its 3 photos?" Leaving a form with unsaved changes asks first.
+- **Add and edit form:** number (with the next free number suggested, and a switch for "no number: a free-standing thing"), contents (a text area that grows), category and location (text with suggestions from existing values), owners and tags (chip inputs with suggestions), photos (add, delete). Save and Cancel. Edit also offers Delete, which asks "Delete box 42 and its 3 photos?" Leaving a form with unsaved changes asks first. When the session ends while a form has unsaved changes, the form stays with its values and offers "Sign in with passkey" in place; Save and the photo buttons wait for that sign-in.
 - **Sign-in page:** one "Sign in with passkey" button. **Enrollment page:** the device name and "Create passkey".
 - **Menu:** "Add another device" and "Sign out".
 - **Look:** Inter for headings, Geist for text, JetBrains Mono for labels and box numbers, all served by Depot under the SIL Open Font License, with the Latin and Latin Extended subsets (so ğ, ş, ı and İ use the same font). Corners of 14 px. Interactions take 140–220 ms. One slow light travels around the search box frame, the only nod to a game; it stops when the device asks for reduced motion. No HUD elements.
@@ -279,10 +281,12 @@ Copied from the sibling app and extended to several users:
   | text / muted text | #e8ecf3 / #95a0b6 | #121a2b / #4b5670 |
   | accent / accent hover | #ff7a33 / #ffa06b | #b3460b / #9a3b07 |
   | cyan light | #55cfe8 | #0a6c86 |
+  | text on accent buttons | #0d1422 | #ffffff |
 
-  Every text colour reaches at least 4.5:1 on every background and surface of its palette, and input borders at least 3:1. A unit test checks these ratios from the stylesheet's tokens.
+  Every text colour reaches at least 4.5:1 on every background and surface of its palette, the text on accent buttons at least 4.5:1 on both accent colours, and input borders at least 3:1. Text sits only on these backgrounds, all opaque. A unit test checks these ratios from the stylesheet's tokens.
 - **Ease of use:** touch targets of at least 44 px, input text of at least 16 px (so phones don't zoom), visible focus, labels on every field.
 - The interface is in English. No live updates: a page loads fresh data when it opens.
+- **Installing:** the manifest lets Chrome's menu add Depot to the home screen ("Add to home screen" or "Install app"). There is no service worker, because offline use is a non-goal; without one, Chrome may not show its automatic install banner.
 
 ## Import
 
@@ -341,7 +345,7 @@ DEPOT_MAX_PHOTO_BYTES=8388608
 - **Import tests:** every kind of problem in a file (invalid row, duplicate number, one value spelled two ways) is reported with its line numbers, and nothing is written.
 - **Browser end-to-end test:** Playwright in a pinned container against the compose stack plus a throwaway Postgres, with a virtual passkey authenticator. Playwright shares the Depot container's network and opens http://localhost, because passkeys need a secure context. The test steps: enroll, add an item with a photo, find it with "cocuk", open its address while signed out and land on it after sign-in, edit it, merge a change from a second tab, delete it, and see that search no longer finds it.
 - **CI:** GitHub Actions runs `make test` on every push and pull request.
-- `make dev` runs Depot on http://localhost:8080 with a throwaway Postgres and made-up items.
+- `make dev` runs Depot on http://localhost:8080 (bound to 127.0.0.1) with a throwaway Postgres: it imports the made-up items of `cmd/depot/testdata/dev-items.csv`, prints an enrollment link for the user "Dev", and serves until stopped. `make build` builds the binary with the page's bundle.
 
 ## Removing the C++ prototype
 

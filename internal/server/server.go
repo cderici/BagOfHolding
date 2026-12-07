@@ -63,7 +63,8 @@ type Deps struct {
 	// PhotoWait is how long an upload waits for a slot before it answers
 	// 503; 0 means 30 seconds.
 	PhotoWait time.Duration
-	// Assets holds the web page, index.html.
+	// Assets holds the web page: index.html (a template that gets the
+	// title), dist/app.js, style.css, favicon.svg, icons/ and fonts/.
 	Assets fs.FS
 	// Ready reports whether the server can answer requests.
 	Ready func(context.Context) error
@@ -132,6 +133,13 @@ var routes = []route{
 	{method: "GET", pattern: "/api/values", access: session, handle: (*srv).values},
 	{method: "GET", pattern: "/api/next-number", access: session, handle: (*srv).nextNumber},
 	{method: "GET", pattern: "/media/{file}", access: session, handle: (*srv).media},
+	// The page's files, for anyone: the sign-in page needs them.
+	{method: "GET", pattern: "/app.js", anyParams: true, handle: (*srv).script},
+	{method: "GET", pattern: "/style.css", anyParams: true, handle: (*srv).styles},
+	{method: "GET", pattern: "/favicon.svg", anyParams: true, handle: (*srv).favicon},
+	{method: "GET", pattern: "/fonts/{name}", anyParams: true, handle: (*srv).font},
+	{method: "GET", pattern: "/icons/{name}", anyParams: true, handle: (*srv).icon},
+	{method: "GET", pattern: "/manifest.webmanifest", anyParams: true, handle: (*srv).manifest},
 	// Page addresses: the page itself, for anyone. The page shows the
 	// sign-in when there is no session.
 	{method: "GET", pattern: "/{$}", anyParams: true, handle: (*srv).page},
@@ -146,11 +154,14 @@ var routes = []route{
 type srv struct {
 	Deps
 	scheme  string // the scheme of Origin
+	assets  map[string]asset
 	limiter *limiter
 	slots   chan struct{} // one value per photo upload in progress
 }
 
-// New returns the HTTP handler for the whole server.
+// New returns the HTTP handler for the whole server. It panics when the
+// page's files in d.Assets are incomplete or index.html isn't a valid
+// template.
 func New(d Deps) http.Handler {
 	if d.Log == nil {
 		d.Log = slog.New(slog.DiscardHandler)
@@ -164,6 +175,7 @@ func New(d Deps) http.Handler {
 	s := &srv{
 		Deps:    d,
 		scheme:  strings.SplitN(d.Origin, "://", 2)[0],
+		assets:  loadAssets(d.Assets, d.Title),
 		limiter: newLimiter(10, 10),
 		slots:   make(chan struct{}, d.PhotoSlots),
 	}
@@ -209,17 +221,4 @@ func (s *srv) readyz(w http.ResponseWriter, r *http.Request) {
 
 func (s *srv) notFound(w http.ResponseWriter, r *http.Request) {
 	writeError(w, http.StatusNotFound, apiError{Code: "not_found", Message: "not found"})
-}
-
-// page serves the web page for every page address.
-func (s *srv) page(w http.ResponseWriter, r *http.Request) {
-	b, err := fs.ReadFile(s.Assets, "index.html")
-	if err != nil {
-		s.internal(w, r, err)
-		return
-	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-cache")
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(b)
 }

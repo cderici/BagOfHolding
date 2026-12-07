@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#0d1422" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f4f6fa" media="(prefers-color-scheme: light)">
+  <meta name="application-name" content="{{.Title}}">
+  <title>{{.Title}}</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header>
+    <a class="brand" href="/" data-link>
+      <img src="/favicon.svg" alt="" width="24" height="24">
+      <span>{{.Title}}</span>
+    </a>
+    <span class="spacer"></span>
+    <a id="add-link" class="button primary wide-only" href="/items/new" data-link hidden>Add item</a>
+    <div class="menu-wrap" id="menu-wrap" hidden>
+      <button type="button" class="icon" id="menu-button" aria-label="Menu" aria-expanded="false" aria-controls="menu">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg>
+      </button>
+      <div class="menu" id="menu" hidden>
+        <button type="button" id="add-device">Add another device</button>
+        <button type="button" id="sign-out">Sign out</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main"></main>
+
+  <a id="fab" class="fab" href="/items/new" data-link aria-label="Add item" hidden>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+  </a>
+
+  <dialog id="confirm" aria-labelledby="confirm-text">
+    <p id="confirm-text"></p>
+    <div class="actions">
+      <button type="button" id="confirm-no">Cancel</button>
+      <button type="button" id="confirm-yes" class="primary">OK</button>
+    </div>
+  </dialog>
+
+  <dialog id="sheet" aria-labelledby="sheet-title">
+    <h2 id="sheet-title"></h2>
+    <div id="sheet-list" class="sheet-list"></div>
+    <div class="actions"><button type="button" id="sheet-close">Close</button></div>
+  </dialog>
+
+  <dialog id="viewer" class="viewer" aria-label="Photo">
+    <img id="viewer-img" alt="">
+    <div class="viewer-bar">
+      <button type="button" class="icon" id="viewer-prev" aria-label="Previous photo">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>
+      </button>
+      <span id="viewer-count"></span>
+      <button type="button" class="icon" id="viewer-next" aria-label="Next photo">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+      </button>
+      <button type="button" id="viewer-close">Close</button>
+    </div>
+  </dialog>
+
+  <dialog id="device" aria-labelledby="device-text">
+    <p id="device-text"></p>
+    <input id="device-link" readonly aria-label="Link for the new device">
+    <p id="device-note" class="note" role="status"></p>
+    <div class="actions">
+      <button type="button" id="device-copy">Copy link</button>
+      <button type="button" id="device-close" class="primary">Done</button>
+    </div>
+  </dialog>
+</body>
+</html>

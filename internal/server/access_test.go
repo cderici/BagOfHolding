@@ -11,7 +11,7 @@ import (
 
 // samplePath fills a route pattern with values that reach its handler.
 func samplePath(pattern string) string {
-	r := strings.NewReplacer("{id}", "1", "{file}", "1.jpg", "{$}", "")
+	r := strings.NewReplacer("{id}", "1", "{file}", "1.jpg", "{name}", "x", "{$}", "")
 	return r.Replace(pattern)
 }
 

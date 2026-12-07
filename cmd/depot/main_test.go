@@ -63,17 +63,16 @@ func TestUsageErrors(t *testing.T) {
 		{"admin", "import"},
 		{"admin", "import", "a.csv", "b.csv"},
 		{"admin", "import", "--name", "Ada", "a.csv"},
+		{"serve", "x"},
 	} {
 		code, out, errOut := runCmd(env, "", args...)
 		if code != 2 || out != "" || !strings.HasSuffix(errOut, usage) {
 			t.Errorf("%q: code %d, stdout %q, stderr %q", args, code, out, errOut)
 		}
 	}
-	for _, args := range [][]string{{"bogus"}, {"serve"}} {
-		code, _, errOut := runCmd(env, "", args...)
-		if code != 2 || errOut != `depot: unknown command "`+args[0]+"\"\n"+usage {
-			t.Errorf("%q: code %d, stderr %q", args, code, errOut)
-		}
+	code, _, errOut := runCmd(env, "", "bogus")
+	if code != 2 || errOut != `depot: unknown command "bogus"`+"\n"+usage {
+		t.Errorf("bogus: code %d, stderr %q", code, errOut)
 	}
 }
 
@@ -144,6 +143,19 @@ func TestImport(t *testing.T) {
 	code, out, errOut = runCmd(env, csvFile, "admin", "import", "-")
 	if code != 0 || out != "Imported 2 items.\n" || countItems(t, env) != 2 {
 		t.Fatalf("import from standard input: %d %q %q", code, out, errOut)
+	}
+}
+
+// TestDevItems checks that the made-up items of "make dev" import, with a
+// dry run.
+func TestDevItems(t *testing.T) {
+	b, err := os.ReadFile("testdata/dev-items.csv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, out, errOut := runCmd(nil, string(b), "admin", "import", "--dry-run", "-")
+	if code != 0 || errOut != "" || !strings.HasPrefix(out, "The file holds 20 items. Nothing was imported (dry run).\n") {
+		t.Errorf("%d %q %q", code, out, errOut)
 	}
 }
 

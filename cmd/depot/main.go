@@ -23,6 +23,7 @@ import (
 const usage = `usage: depot <command>
 
 commands:
+  serve                             answer HTTP requests on DEPOT_LISTEN until stopped
   admin enroll --name NAME          print a one-time link that registers a passkey for the user NAME
   admin passkey list                list the passkeys
   admin passkey delete ID           delete a passkey (an id prefix works) and end its sessions
@@ -47,6 +48,12 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdin i
 	}
 	var err error
 	switch args[0] {
+	case "serve":
+		if len(args) != 1 {
+			fmt.Fprint(stderr, usage)
+			return 2
+		}
+		err = serveCmd(ctx, getenv, stderr)
 	case "admin":
 		var usageErr bool
 		usageErr, err = adminCmd(ctx, args[1:], getenv, stdin, stdout, stderr)
