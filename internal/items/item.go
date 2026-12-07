@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/cderici/depot/internal/clock"
+	"github.com/cderici/depot/internal/fold"
 )
 
 // Item is an item as stored, with its fields and history.
@@ -193,11 +194,20 @@ type Page struct {
 	Next *Cursor
 }
 
-// List browses or searches, depending on the query.
+// List browses or searches, depending on the query. The query text
+// follows the rules for every text input, and the filter values are
+// cleaned like stored list values, so they match the stored spellings.
 func (s *Service) List(ctx context.Context, r ListRequest) (Page, error) {
-	q, err := ParseQuery(r.Query)
+	text, err := fold.Input(r.Query)
 	if err != nil {
 		return Page{}, &InvalidError{Field: "q", Reason: err.Error()}
+	}
+	q, err := ParseQuery(text)
+	if err != nil {
+		return Page{}, &InvalidError{Field: "q", Reason: err.Error()}
+	}
+	if r.Filter, err = cleanFilter(r.Filter); err != nil {
+		return Page{}, err
 	}
 	if q.Browse() {
 		limit := r.Limit
@@ -236,6 +246,21 @@ func (s *Service) List(ctx context.Context, r ListRequest) (Page, error) {
 	}
 	p.Entries = entries(rows, q.Words)
 	return p, nil
+}
+
+// cleanFilter applies fold.Value to each filter value.
+func cleanFilter(f Filter) (Filter, error) {
+	for _, v := range []struct {
+		field string
+		value *string
+	}{{"owner", &f.Owner}, {"category", &f.Category}, {"tag", &f.Tag}, {"location", &f.Location}} {
+		clean, err := fold.Value(*v.value)
+		if err != nil {
+			return Filter{}, &InvalidError{Field: v.field, Reason: err.Error()}
+		}
+		*v.value = clean
+	}
+	return f, nil
 }
 
 func entries(rows []Summary, words []string) []Entry {

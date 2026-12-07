@@ -843,3 +843,17 @@ func TestSearchTextProperty(t *testing.T) {
 		}
 	})
 }
+
+func TestPing(t *testing.T) {
+	st, err := store.Open(ctx, storetest.MigratedURL(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Ping(ctx); err != nil {
+		t.Fatalf("ping an open store: %v", err)
+	}
+	st.Close()
+	if err := st.Ping(ctx); err == nil {
+		t.Fatal("ping a closed store succeeded")
+	}
+}

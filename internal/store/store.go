@@ -60,6 +60,9 @@ func open(ctx context.Context, url string, ms []migration) (*Store, error) {
 // Close closes every connection.
 func (s *Store) Close() { s.pool.Close() }
 
+// Ping checks that the database answers.
+func (s *Store) Ping(ctx context.Context) error { return s.pool.Ping(ctx) }
+
 type migration struct {
 	version int
 	name    string

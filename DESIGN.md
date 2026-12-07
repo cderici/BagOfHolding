@@ -132,7 +132,8 @@ Each package's non-test code imports only the Depot packages of its row. Outside
 
 ### Value rules
 
-- **Text input** everywhere: valid UTF-8, otherwise 400; then Unicode NFC. The check runs on the raw request body before JSON decoding (Go's decoder would silently replace invalid bytes) and on every query parameter (Postgres would reject an invalid one with an error, which would become a 500). Control characters other than tab and newline are rejected with 400; CRLF becomes LF.
+- **Text input** everywhere: valid UTF-8, otherwise 400; then Unicode NFC. The check runs on the raw request body before JSON decoding (Go's decoder would silently replace invalid bytes) and on every query parameter of an API route (Postgres would reject an invalid one with an error, which would become a 500). Pages, static files and health checks read no query parameters, so they accept any query. Control characters other than tab and newline are rejected with 400; CRLF becomes LF.
+- **Request shape:** a JSON body is one object. An escaped lone UTF-16 surrogate (`\ud800` to `\udfff` without its pair), a repeated key and an unknown key are refused with 400. On an API route, an unknown or repeated query parameter is refused with 400 too. A version is a whole number from 1 to 2147483647.
 - **List values** (owners, tags, category, location) are stored as typed: trimmed, inner whitespace collapsed to one space, at most 60 characters, no tab, newline or `;` (the import format's list separator). An empty value means "none".
 - **Same value:** two list values are the same when their keys are equal. The key replaces ı and İ with i, lowercases, and then replaces ς with σ. So "Iğdır", "ığdır" and "IĞDIR" are the same place, "İzmir" and "Izmir" too, and so are "Garage" and "garage", while "çocuk" and "cocuk" stay different. The server (Go) and the form (TypeScript) compute the same key: Go lowercases letter by letter, while JavaScript also applies two special rules (İ becomes "i" plus a combining dot, and a final Σ becomes ς), and the two replacements remove exactly those differences. Both are tested against one shared table of cases, including "İzmir" and "ΟΔΟΣ".
   - Within one item, owners and tags are kept unique by key (the first spelling wins), at most 20 each, sorted by key.
@@ -188,7 +189,7 @@ Postgres's default threshold, 0.6, would miss "chrismas", "decroations" and "chi
 ## Photos
 
 - **In the browser:** the user picks one or more photos, or takes one with the camera. For each, the page decodes it with `createImageBitmap` (EXIF orientation applied), scales it so its longer side is at most 2048 px (never larger), and encodes a JPEG at quality 0.85 on a canvas. The re-encoding also drops EXIF metadata such as the GPS location. Photos upload one after another, with progress. A photo the browser can't decode is skipped with the message "This photo can't be read. Try another one."
-- **On the server:** the body is at most `DEPOT_MAX_PHOTO_BYTES` (8 MiB by default). The server checks the JPEG signature, reads the dimensions before decoding (each side from 1 to 2048 px), decodes the image, and makes a thumbnail with a longer side of at most 512 px (JPEG quality 80). It refuses a JPEG with 400 when an EXIF orientation in it is other than 1, or when its EXIF block can't be read: browsers turn the full photo by that tag, but Go's JPEG decoder ignores it, so the thumbnail would show the photo another way up. The page's own photos carry no EXIF. In one transaction it inserts the `photos` row and the `photo_data` row, increments the item's version, and sets its `updated_at` and `updated_by`. The response carries the new version; so does the response to deleting a photo. An upload to a deleted item answers 404 and stores nothing.
+- **On the server:** the body is at most `DEPOT_MAX_PHOTO_BYTES` (8 MiB by default). The server checks the JPEG signature, reads the dimensions before decoding (each side from 1 to 2048 px), decodes the image, and makes a thumbnail with a longer side of at most 512 px (JPEG quality 80). It refuses a JPEG with 400 when an EXIF orientation in it is other than 1, or when its EXIF block can't be read: browsers turn the full photo by that tag, but Go's JPEG decoder ignores it, so the thumbnail would show the photo another way up. The page's own photos carry no EXIF. In one transaction it inserts the `photos` row and the `photo_data` row, increments the item's version, and sets its `updated_at` and `updated_by`. The response carries the new version; so does the response to deleting a photo. An upload to a deleted item answers 404 and stores nothing. At most 2 uploads are read and processed at the same time; another waits at most 30 seconds, then answers 503 `busy`. An upload may take 5 minutes, longer than other requests.
 - **In a new item:** the item has no id until its first save, so photos picked in the add form upload right after that save. A failed upload shows a message with a retry; the item stays saved.
 - **Photo changes are immediate:** adding or deleting a photo takes effect at once, also inside the edit form. Deleting a photo asks "Delete this photo?" The form says that photo changes are saved at once, and Cancel discards only the other fields.
 - **Serving:** `GET /media/{id}.jpg` and `GET /media/{id}.thumb.jpg`, for signed-in users only, with `Cache-Control: private, max-age=31536000, immutable`. A photo's bytes never change, so phones keep them cached. A deleted photo answers 404.
@@ -247,7 +248,7 @@ GET    /manifest.webmanifest               built from DEPOT_TITLE
 
 - A list entry carries id, number, excerpt, category, owners, tags, location, cover photo id, photo count, updated_at and updated_by.
 - **PATCH fields:** a field missing from the body stays unchanged. `null` clears `number`, `category` or `location`. `owners` and `tags` take the full new list. Tests cover missing, `null` and a value for each field.
-- **Errors** are JSON with a `code`: `version_conflict` (409, with the current item), `number_taken` (409, with the id of the item that has the number), `invalid` (400, with the field and the reason), `not_found` (404).
+- **Errors** are JSON with a `code`: `version_conflict` (409, with the current item), `number_taken` (409, with the id of the item that has the number), `invalid` (400, with the field and the reason), `not_found` (404). The other failures have codes too: `unauthorized` (401), `forbidden` (403, a missing or wrong `Origin`), `too_large` (413, a request body over its limit; on the photo upload route a photo over its limit is `invalid` on `photo`), `misdirected` (421), `rate_limited` (429, with `Retry-After`), `passkey_exists` (409), `busy` (503: too many sign-ins in progress, or too many photo uploads at once) and `internal` (500). JSON answers carry `Cache-Control: no-store`.
 - **Work per request:** a search scores and sorts every matching row, and a filtered list sorts every row that passes the filters; `/api/values` counts over all items. That is linear in the number of items, which is fine for a household (thousands of items at most). Responses are bounded by the page size and the excerpt length.
 
 ## Auth
@@ -257,7 +258,7 @@ Copied from the sibling app and extended to several users:
 - **Passkeys** (WebAuthn, discoverable credentials, user verification required for registration and sign-in). A sign-in sets a session cookie: `HttpOnly; Secure; SameSite=Strict`, valid 30 days.
 - **Enrollment:** `depot admin enroll --name NAME` creates the user if the name is new and prints a one-time link with a 15-minute lifetime. A signed-in user can make the same link for another device of their own.
 - **Revocation:** `depot admin passkey delete` removes a passkey and its sessions; `depot admin sessions revoke` signs out every device.
-- **Pages without a session:** the server serves the page itself for every page address (for example `/items/42`) without a session; only `/api/*` and `/media/*` require one. A signed-out visit shows the sign-in page and then goes to the address it came from. The page resolves that return address with `new URL(address, location.origin)` and follows it only when the result's origin equals `location.origin`, going to its path, query and fragment; otherwise it goes to `/`. A prefix check is not enough: browsers read `\` as `/` and drop tabs and newlines, so `/\evil.example/x` would leave Depot. Tests include that address and one with a tab after the first `/`.
+- **Pages without a session:** the server serves the page itself for every page address without a session; only `/api/*`, `/media/*` and `/auth/logout` require one. The page addresses are `/`, `/items/new`, `/items/{id}`, `/items/{id}/edit` and `/enroll`; the sign-in page has no address of its own. Page addresses accept any query parameters, so a link such as `/items/42?from=qr` works. A signed-out visit shows the sign-in page and then goes to the address it came from. The page resolves that return address with `new URL(address, location.origin)` and follows it only when the result's origin equals `location.origin`, going to its path, query and fragment; otherwise it goes to `/`. A prefix check is not enough: browsers read `\` as `/` and drop tabs and newlines, so `/\evil.example/x` would leave Depot. Tests include that address and one with a tab after the first `/`.
 
 ## Frontend
 
@@ -296,7 +297,7 @@ Copied from the sibling app and extended to several users:
 
 ## Security
 
-- **Proxy trust:** `DEPOT_TRUSTED_PROXIES` (CIDRs). `X-Forwarded-For` and `X-Forwarded-Proto` count only from these addresses. When `DEPOT_PUBLIC_URL` uses https, a request that reaches Depot over plain HTTP without a trusted proxy reporting https gets `421 Misdirected Request`.
+- **Proxy trust:** `DEPOT_TRUSTED_PROXIES` (CIDRs). `X-Forwarded-For` and `X-Forwarded-Proto` count only from these addresses. When `DEPOT_PUBLIC_URL` uses https, a request that reaches Depot over plain HTTP without a trusted proxy reporting https gets `421 Misdirected Request`. `/healthz` and `/readyz` are exempt, so a health check over plain HTTP works.
 - **WebAuthn:** the RP ID and origin come from `DEPOT_PUBLIC_URL`.
 - **CSP:** `default-src 'self'`, no inline script; images only from Depot itself.
 - **Requests that change data:** need a matching `Origin` header and the SameSite=Strict cookie.
@@ -357,6 +358,6 @@ One pull request with at most 10 commits, each building and passing its tests:
 5. Photo checks and thumbnails, and the photo store.
 6. The HTTP API.
 7. The admin commands, with the CSV import.
-8. The web UI.
+8. The web UI with its static files and manifest, and `depot serve`.
 9. The image, compose file, operator guide with the restore test, and end-to-end test.
 10. The full README.
