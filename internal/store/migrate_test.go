@@ -15,7 +15,7 @@ import (
 )
 
 func TestMigrationFiles(t *testing.T) {
-	if got := store.MigrationVersions(); !reflect.DeepEqual(got, []int{1}) {
+	if got := store.MigrationVersions(); !reflect.DeepEqual(got, []int{1, 2}) {
 		t.Fatalf("versions %v", got)
 	}
 	file := func(s string) *fstest.MapFile { return &fstest.MapFile{Data: []byte(s)} }
@@ -50,7 +50,7 @@ func TestOpenTwiceAndNewerSchema(t *testing.T) {
 	}
 	s.Close()
 	_, err = store.Open(ctx, url)
-	want := "the database schema has version 99, newer than this program's 1; run a newer Depot"
+	want := "the database schema has version 99, newer than this program's 2; run a newer Depot"
 	if err == nil || err.Error() != want {
 		t.Fatalf("Open = %v, want %q", err, want)
 	}
@@ -149,7 +149,38 @@ func TestConcurrentOpen(t *testing.T) {
 	if err := stores[0].Pool().QueryRow(ctx, `SELECT count(*), max(version) FROM schema_migrations`).Scan(&n, &max); err != nil {
 		t.Fatal(err)
 	}
-	if n != 1 || max != 1 {
+	if n != 2 || max != 2 {
 		t.Fatalf("schema_migrations has %d rows, max version %d", n, max)
+	}
+}
+
+// TestAuthMigrationGivesUsersHandles upgrades a database of schema
+// version 1 that has users: each gets its own 32-byte passkey handle.
+func TestAuthMigrationGivesUsersHandles(t *testing.T) {
+	url := storetest.URL(t)
+	old, err := store.OpenAt(ctx, url, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = old.Pool().Exec(ctx, `INSERT INTO users (name, name_key, created_at)
+		VALUES ('Ada', 'ada', now()), ('Bora', 'bora', now())`)
+	old.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := store.Open(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	var n, lengths, distinct int
+	err = s.Pool().QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE length(webauthn_handle) = 32),
+		count(DISTINCT webauthn_handle) FROM users`).Scan(&n, &lengths, &distinct)
+	if err != nil || n != 2 || lengths != 2 || distinct != 2 {
+		t.Fatalf("users %d, with 32-byte handles %d, distinct handles %d: %v", n, lengths, distinct, err)
+	}
+	_, err = s.Pool().Exec(ctx, `INSERT INTO users (name, name_key, created_at) VALUES ('Cem', 'cem', now())`)
+	if err == nil || !strings.Contains(err.Error(), "webauthn_handle") {
+		t.Fatalf("a user without a handle: %v", err)
 	}
 }

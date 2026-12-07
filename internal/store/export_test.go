@@ -32,3 +32,13 @@ func MigrationVersions() []int {
 	}
 	return vs
 }
+
+// OpenAt opens the database at url with only the first n embedded
+// migrations, as an older Depot would.
+func OpenAt(ctx context.Context, url string, n int) (*Store, error) {
+	ms, err := migrations(migrationFiles)
+	if err != nil {
+		return nil, err
+	}
+	return open(ctx, url, ms[:n])
+}

@@ -45,8 +45,8 @@ func newEnv(t *testing.T) *env {
 func (e *env) user(t *testing.T, name string) int64 {
 	t.Helper()
 	var id int64
-	err := e.st.Pool().QueryRow(ctx, `INSERT INTO users (name, name_key, created_at)
-		VALUES ($1, lower($1), $2) RETURNING id`, name, t0).Scan(&id)
+	err := e.st.Pool().QueryRow(ctx, `INSERT INTO users (name, name_key, webauthn_handle, created_at)
+		VALUES ($1, lower($1), uuid_send(gen_random_uuid()), $2) RETURNING id`, name, t0).Scan(&id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +80,8 @@ func box(n int, contents string) items.Fields {
 func TestUserNamesAreNotEmpty(t *testing.T) {
 	e := newEnv(t)
 	for _, c := range []struct{ name, key string }{{"", "x"}, {"X", ""}} {
-		_, err := e.st.Pool().Exec(ctx, `INSERT INTO users (name, name_key, created_at) VALUES ($1, $2, $3)`, c.name, c.key, t0)
+		_, err := e.st.Pool().Exec(ctx, `INSERT INTO users (name, name_key, webauthn_handle, created_at)
+			VALUES ($1, $2, uuid_send(gen_random_uuid()), $3)`, c.name, c.key, t0)
 		var pgErr *pgconn.PgError
 		if !errors.As(err, &pgErr) || pgErr.Code != "23514" { // check_violation
 			t.Errorf("user %q with key %q: %v", c.name, c.key, err)

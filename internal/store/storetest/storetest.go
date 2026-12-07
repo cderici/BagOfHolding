@@ -128,11 +128,18 @@ func template(t testing.TB) string {
 	return templateName
 }
 
+// MigratedURL creates a database with Depot's schema and returns its URL.
+// The database is dropped when the test ends.
+func MigratedURL(t testing.TB) string {
+	t.Helper()
+	return create(t, template(t))
+}
+
 // Open returns a store on a new database with Depot's schema. The store
 // is closed and the database dropped when the test ends.
 func Open(t testing.TB) *store.Store {
 	t.Helper()
-	s, err := store.Open(context.Background(), create(t, template(t)))
+	s, err := store.Open(context.Background(), MigratedURL(t))
 	if err != nil {
 		t.Fatalf("open store: %v", err)
 	}

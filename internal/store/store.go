@@ -30,6 +30,16 @@ type Store struct {
 // Open connects to the database at url and applies the migrations that
 // the database doesn't have yet.
 func Open(ctx context.Context, url string) (*Store, error) {
+	ms, err := migrations(migrationFiles)
+	if err != nil {
+		return nil, err
+	}
+	return open(ctx, url, ms)
+}
+
+// open connects to the database at url and applies the migrations of ms
+// that the database doesn't have yet.
+func open(ctx context.Context, url string, ms []migration) (*Store, error) {
 	cfg, err := pgxpool.ParseConfig(url)
 	if err != nil {
 		return nil, fmt.Errorf("database URL: %w", err)
@@ -40,7 +50,7 @@ func Open(ctx context.Context, url string) (*Store, error) {
 	}
 	s := &Store{pool: pool}
 	s.holder = s.liveHolder
-	if err := s.migrate(ctx); err != nil {
+	if err := s.migrate(ctx, ms); err != nil {
 		pool.Close()
 		return nil, err
 	}
@@ -91,13 +101,10 @@ func migrations(fsys fs.FS) ([]migration, error) {
 // instances from migrating at the same time.
 const migrationLock = 0x6465706f74 // "depot"
 
-// migrate applies the pending migrations in one transaction.
-func (s *Store) migrate(ctx context.Context) error {
-	ms, err := migrations(migrationFiles)
-	if err != nil {
-		return err
-	}
-	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+// migrate applies the migrations of ms that the database doesn't have yet,
+// in one transaction.
+func (s *Store) migrate(ctx context.Context, ms []migration) error {
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, migrationLock); err != nil {
 			return err
 		}
