@@ -1,6 +1,7 @@
 .PHONY: test
 
-# Every check: go vet, then the Go tests with the race detector.
+# Every check: go vet, then the Go tests with the race detector, next to a
+# throwaway Postgres that scripts/with-postgres.sh starts and removes.
 test:
 	go vet ./...
-	go test -race ./...
+	./scripts/with-postgres.sh go test -race ./...
