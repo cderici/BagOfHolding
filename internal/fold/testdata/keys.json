@@ -1,0 +1,19 @@
+[
+  ["Iğdır", "iğdir"],
+  ["ığdır", "iğdir"],
+  ["IĞDIR", "iğdir"],
+  ["İzmir", "izmir"],
+  ["Izmir", "izmir"],
+  ["izmir", "izmir"],
+  ["Garage", "garage"],
+  ["Çocuk", "çocuk"],
+  ["çocuk", "çocuk"],
+  ["cocuk", "cocuk"],
+  ["Kır evi", "kir evi"],
+  ["ŞİŞLİ", "şişli"],
+  ["ΟΔΟΣ", "οδοσ"],
+  ["οδος", "οδοσ"],
+  ["Straße", "straße"],
+  ["Kids room", "kids room"],
+  ["", ""]
+]

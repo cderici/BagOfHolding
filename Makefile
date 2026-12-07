@@ -1,0 +1,6 @@
+.PHONY: test
+
+# Every check: go vet, then the Go tests with the race detector.
+test:
+	go vet ./...
+	go test -race ./...
