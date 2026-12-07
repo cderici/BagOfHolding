@@ -56,6 +56,7 @@ var allowed = map[string][]string{
 	"internal/config":    {},
 	"internal/clock":     {},
 	"web":                {},
+	"deploy":             {},
 	"internal/items":     {"internal/fold", "internal/clock"},
 	"internal/auth":      {"internal/fold", "internal/clock"},
 	"internal/importcsv": {"internal/items"},

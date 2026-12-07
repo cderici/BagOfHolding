@@ -1,0 +1,26 @@
+# Traefik file-provider route to Depot. Replace the host name, the
+# entrypoint and resolver names with yours, and the server URL with the
+# address and port of the machine that runs the compose stack (DEPOT_BIND
+# and DEPOT_PORT).
+#
+# Traefik replaces any X-Forwarded-For a client sends and sets
+# X-Forwarded-Proto, so set DEPOT_TRUSTED_PROXIES to the address Depot
+# sees for Traefik (see ../README.md).
+#
+# Traefik sets no limit on request bodies, but an entrypoint's
+# respondingTimeouts.readTimeout (60 seconds by default in Traefik v3)
+# also cuts a request body that takes longer to arrive. Raise it if
+# photos upload over slow connections.
+http:
+  routers:
+    depot:
+      rule: Host(`depot.example.org`)
+      entryPoints: [websecure]
+      service: depot
+      tls:
+        certResolver: letsencrypt
+  services:
+    depot:
+      loadBalancer:
+        servers:
+          - url: "http://192.0.2.10:8080"

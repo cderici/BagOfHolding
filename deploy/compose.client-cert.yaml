@@ -1,0 +1,14 @@
+# Adds a client certificate and its key, for a URL with
+# sslcert=/run/secrets/depot_db_cert&sslkey=/run/secrets/depot_db_key.
+# Select it with COMPOSE_FILE in .env (see README.md).
+services:
+  depot:
+    secrets:
+      - depot_db_cert
+      - depot_db_key
+
+secrets:
+  depot_db_cert:
+    file: ./depot_db_cert
+  depot_db_key:
+    file: ./depot_db_key

@@ -1,4 +1,4 @@
-.PHONY: web test-web test build icons dev
+.PHONY: web test-web test build icons dev e2e
 
 # The bundles of the frontend test files, one per web/src/*.test.ts.
 WEB_TESTS := $(patsubst web/src/%.ts,.webtest/%.mjs,$(wildcard web/src/*.test.ts))
@@ -43,3 +43,8 @@ icons:
 # items; see scripts/dev.sh.
 dev: web
 	./scripts/with-postgres.sh ./scripts/dev.sh
+
+# The browser end-to-end test against the compose stack; needs Docker with
+# the compose plugin and the network. Not part of "make test".
+e2e:
+	./e2e/run.sh

@@ -1,6 +1,9 @@
 # Secrets and local settings
 .env
 .env.*
+deploy/depot_db*
+e2e/depot_db
+*.dump
 *.key
 *.pem
 *.p12
@@ -18,3 +21,4 @@ web/dist/*
 !web/dist/.gitkeep
 node_modules/
 /.webtest/
+e2e/test-results/

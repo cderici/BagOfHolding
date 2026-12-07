@@ -1,0 +1,40 @@
+# Depot behind a TLS-terminating reverse proxy. See README.md in this
+# folder for the setup: the database URL file, its owner and mode, and
+# the settings in .env.
+name: depot
+
+services:
+  depot:
+    build:
+      context: ..
+    image: ${DEPOT_IMAGE:-depot:local}
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # Longer than Depot's own 20 seconds for requests in progress.
+    stop_grace_period: 30s
+    ports:
+      # Published on one address only: Docker's published ports bypass the
+      # host firewall, so there is no default.
+      - "${DEPOT_BIND:?set DEPOT_BIND to the address the proxy reaches}:${DEPOT_PORT:-8080}:8080"
+    logging:
+      # Named, because the daemon's default driver may refuse these options
+      # (journald does).
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+    environment:
+      DEPOT_PUBLIC_URL: ${DEPOT_PUBLIC_URL:?set DEPOT_PUBLIC_URL in .env}
+      DEPOT_TITLE: ${DEPOT_TITLE:-Depot}
+      DEPOT_TRUSTED_PROXIES: ${DEPOT_TRUSTED_PROXIES:-}
+      DEPOT_MAX_PHOTO_BYTES: ${DEPOT_MAX_PHOTO_BYTES:-8388608}
+      DEPOT_LISTEN: ":8080"
+      DEPOT_DATABASE_URL_FILE: /run/secrets/depot_db
+    secrets:
+      - depot_db
+
+secrets:
+  depot_db:
+    file: ./depot_db

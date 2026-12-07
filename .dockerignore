@@ -1,0 +1,20 @@
+# The build needs the sources only. Secrets, local settings and inventory
+# data never enter the build context.
+.git
+**/node_modules
+.webtest
+web/dist/app.js
+/depot
+e2e/test-results
+deploy/depot_db*
+e2e/depot_db
+**/*.dump
+**/.env
+**/.env.*
+**/*.key
+**/*.pem
+**/*.p12
+**/*.pfx
+**/*.xlsx
+**/*.csv
+!**/testdata/*.csv

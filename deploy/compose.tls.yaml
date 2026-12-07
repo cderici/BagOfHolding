@@ -1,0 +1,11 @@
+# Adds the CA certificate that verifies the database server, for a URL
+# with sslmode=verify-full&sslrootcert=/run/secrets/depot_db_ca. Select it
+# with COMPOSE_FILE in .env (see README.md).
+services:
+  depot:
+    secrets:
+      - depot_db_ca
+
+secrets:
+  depot_db_ca:
+    file: ./depot_db_ca

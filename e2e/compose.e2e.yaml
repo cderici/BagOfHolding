@@ -1,0 +1,21 @@
+# The end-to-end test's additions to deploy/compose.yaml: a throwaway
+# Postgres with its data in memory, which Depot waits for. e2e/run.sh
+# starts both and writes Depot's URL file.
+services:
+  db:
+    image: postgres:17.12@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+    environment:
+      POSTGRES_PASSWORD: ${E2E_DB_PASSWORD:?run the end-to-end test through e2e/run.sh}
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      # Over TCP: while it initializes, Postgres listens only on its socket
+      # and then restarts.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 1s
+      retries: 60
+
+  depot:
+    depends_on:
+      db:
+        condition: service_healthy
