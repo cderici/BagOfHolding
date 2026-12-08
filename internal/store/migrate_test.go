@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"net/url"
+	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -189,23 +190,54 @@ func TestAuthMigrationGivesUsersHandles(t *testing.T) {
 // TestOpenHidesTheURL checks that a URL pgx refuses gives an error that
 // quotes no part of it: an unencoded "&" splits a password in the query
 // into a password and a parameter, which pgx's message would name. A
-// missing file that the URL names is shown with its path.
+// certificate file that the URL names and that can't be read is shown with
+// its path: a missing file, a directory, or a file without read permission.
+// A missing service file stays hidden: pgx doesn't pass on the file error
+// for it, so Depot has no file error to show.
 func TestOpenHidesTheURL(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "missing-ca.pem")
+	key := filepath.Join(t.TempDir(), "client.key")
+	if err := os.WriteFile(key, []byte("-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	for _, url := range []string{
 		"postgres://depot@127.0.0.1:1/depot?password=s3cr&tpw",
 		"postgres://depot:s3cretpw@127.0.0.1:99999/depot",
 		"postgres://depot:s3cretpw@127.0.0.1:1/depot?sslmode=bogus",
+		"postgres://depot:s3cretpw@127.0.0.1:1/depot?service=x&servicefile=" + missing,
 	} {
 		_, err := store.Open(ctx, url)
 		if err == nil || err.Error() != "database URL: pgx refuses it; its message isn't shown because it can quote the password" {
 			t.Errorf("Open(%q): %v", url, err)
 		}
 	}
-	missing := filepath.Join(t.TempDir(), "missing-ca.pem")
-	for _, setting := range []string{"sslrootcert=" + missing, "sslcert=" + missing + "&sslkey=" + missing} {
+	for _, setting := range []string{
+		"sslrootcert=" + missing,
+		"sslcert=" + missing + "&sslkey=" + missing, // pgx reads the key first
+		"sslcert=" + missing + "&sslkey=" + key,
+	} {
 		_, err := store.Open(ctx, "postgres://depot:s3cretpw@127.0.0.1:1/depot?sslmode=verify-full&"+setting)
 		if err == nil || err.Error() != "database URL: open "+missing+": no such file or directory" {
 			t.Errorf("%s: %v", setting, err)
 		}
 	}
+	dir := t.TempDir()
+	if _, err := store.Open(ctx, "postgres://depot:s3cretpw@127.0.0.1:1/depot?sslmode=verify-full&sslrootcert="+dir); err == nil ||
+		err.Error() != "database URL: read "+dir+": is a directory" {
+		t.Errorf("a directory as sslrootcert: %v", err)
+	}
+	t.Run("no read permission", func(t *testing.T) {
+		unreadable := filepath.Join(dir, "ca.pem")
+		if err := os.WriteFile(unreadable, []byte("x"), 0o000); err != nil {
+			t.Fatal(err)
+		}
+		if f, err := os.Open(unreadable); err == nil {
+			f.Close()
+			t.Skip("this user reads files without read permission, like root")
+		}
+		_, err := store.Open(ctx, "postgres://depot:s3cretpw@127.0.0.1:1/depot?sslmode=verify-full&sslrootcert="+unreadable)
+		if err == nil || err.Error() != "database URL: open "+unreadable+": permission denied" {
+			t.Errorf("an unreadable sslrootcert: %v", err)
+		}
+	})
 }
